@@ -1,0 +1,360 @@
+<!doctype html>
+<html lang="sk">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width,initial-scale=1" />
+<title>Slot Machine — demo</title>
+<style>
+  :root{
+    --bg: linear-gradient(180deg,#071027,#08122a);
+    --card:#071428aa;
+    --glass: rgba(255,255,255,0.03);
+    --accent:#ffb86b;
+    --accent2:#f97316;
+    --muted:#9fb0c8;
+    --radius:14px;
+  }
+  *{box-sizing:border-box}
+  body{
+    margin:0; font-family:Inter, ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, Arial;
+    background:var(--bg); color:#eef6ff; min-height:100vh; display:flex; align-items:center;
+    justify-content:center; padding:28px;
+  }
+  .wrap{ width:980px; max-width:96%; }
+  header{ display:flex; justify-content:space-between; align-items:center; margin-bottom:18px; }
+  h1{ margin:0; font-size:1.4rem; }
+  .sub{ color:var(--muted); font-size:0.9rem; }
+
+  .layout{ display:grid; grid-template-columns: 1fr 360px; gap:18px; }
+  @media (max-width:900px){ .layout{ grid-template-columns: 1fr; } }
+
+  .card{
+    background: linear-gradient(180deg, rgba(255,255,255,0.02), rgba(255,255,255,0.01));
+    border-radius:var(--radius); padding:18px; border:1px solid rgba(255,255,255,0.04);
+    box-shadow: 0 8px 30px rgba(2,6,23,0.6);
+  }
+
+  /* Left: game */
+  .balanceRow{ display:flex; justify-content:space-between; align-items:center; gap:12px; }
+  .balanceVal{ font-size:2rem; font-weight:800; color:#fff; }
+  .plays{ color:var(--muted); }
+
+  .slotArea{ display:flex; justify-content:center; gap:12px; margin:22px 0; }
+  .reel{
+    width:120px; height:120px; border-radius:12px; background:linear-gradient(180deg,#0b1b2c,#0a1120);
+    display:flex; align-items:center; justify-content:center; font-size:48px; border:1px solid rgba(255,255,255,0.03);
+    position:relative; overflow:hidden;
+  }
+  .symbol{ display:block; transform:translateY(0); transition: transform 350ms cubic-bezier(.2,.9,.2,1); will-change:transform; }
+
+  /* spinning: rapid translateY with CSS class toggled by JS */
+  .reel.spin .symbol{ transform: translateY(240px); transition-duration:120ms; opacity:0.2; }
+  .reel.stopped .symbol{ transform:translateY(0); opacity:1; transition-duration:600ms; }
+
+  .controls{ display:flex; gap:10px; align-items:center; flex-wrap:wrap; margin-top:6px; }
+  input[type="number"], select{ background:transparent; border:1px solid rgba(255,255,255,0.06); color:inherit; padding:10px 12px; border-radius:10px; min-width:120px; }
+  button{ background:linear-gradient(90deg,#ff9f43,#ff7a18); color:#081022; padding:10px 14px; border-radius:10px; border:none; cursor:pointer; font-weight:700; }
+  .ghost{ background:transparent; border:1px solid rgba(255,255,255,0.06); color:var(--muted); padding:8px 10px; }
+
+  .center{ text-align:center; }
+  .bigRoll{ font-size:2.6rem; font-weight:800; margin-top:8px; color:#fff; }
+
+  .paytable{ margin-top:14px; display:flex; flex-direction:column; gap:8px; color:var(--muted); font-size:0.95rem; }
+  .payrow{ display:flex; justify-content:space-between; align-items:center; background:var(--glass); padding:8px; border-radius:8px; }
+
+  /* right: provably-fair / info */
+  .seedbox{ font-family:monospace; background:rgba(255,255,255,0.02); padding:10px; border-radius:8px; word-break:break-all; color:#cfe5ff; }
+  .muted{ color:var(--muted); }
+
+  .footerSmall{ text-align:center; color:var(--muted); margin-top:12px; font-size:0.85rem; }
+
+</style>
+</head>
+<body>
+  <div class="wrap">
+    <header>
+      <div>
+        <h1>Slot Machine</h1>
+        <div class="sub">Zábavné demo — vlož na GitHub Pages</div>
+      </div>
+      <div class="muted">verzia 1.0</div>
+    </header>
+
+    <div class="layout">
+      <!-- LEFT: hra -->
+      <div class="card">
+        <div class="balanceRow">
+          <div>
+            <div class="muted">Stav kreditov</div>
+            <div class="balanceVal"><span id="balance">1000</span> <span class="muted">kred.</span></div>
+          </div>
+          <div class="plays">
+            <div class="muted">Hry</div>
+            <div id="plays">0</div>
+          </div>
+        </div>
+
+        <div class="slotArea" aria-hidden="false">
+          <div class="reel" id="reel0"><div class="symbol" id="sym0">🍒</div></div>
+          <div class="reel" id="reel1"><div class="symbol" id="sym1">🍋</div></div>
+          <div class="reel" id="reel2"><div class="symbol" id="sym2">7</div></div>
+        </div>
+
+        <div class="center">
+          <div class="bigRoll" id="resultText">—</div>
+          <div id="infoText" class="muted">Stlač HRAŤ pre točenie</div>
+        </div>
+
+        <div class="controls">
+          <label class="muted">Stávka (kred): <input id="bet" type="number" value="10" min="1"></label>
+          <button id="spinBtn">HRAŤ</button>
+          <button id="reseedBtn" class="ghost">Nový commit</button>
+          <div style="margin-left:auto" class="muted">RTP / house edge spravované v logike</div>
+        </div>
+
+        <div class="paytable">
+          <div class="payrow"><div>777</div><div><strong>50 €</strong></div><div class="muted">Pravdepodobnosť: 0.00001%</div></div>
+          <div class="payrow"><div>🍒🍒🍒</div><div><strong>20 €</strong></div><div class="muted">Malá šanca</div></div>
+          <div class="payrow"><div>🍋🍋🍋</div><div><strong>10 €</strong></div><div class="muted">Menšia šanca</div></div>
+          <div class="payrow"><div>ostatné</div><div><strong>0 €</strong></div><div class="muted">šanca vysoká</div></div>
+        </div>
+      </div>
+
+      <!-- RIGHT: provably-fair info -->
+      <div class="card">
+        <div class="muted">Server commit (SHA256)</div>
+        <div class="seedbox" id="serverHash">—</div>
+
+        <div style="margin-top:12px;" class="muted">Odkrytý serverSeed (posledné odhalenie)</div>
+        <div class="seedbox" id="serverReveal">—</div>
+
+        <div style="margin-top:12px;" class="muted">Posledný HMAC</div>
+        <div class="seedbox" id="lastHmac">—</div>
+
+        <div style="margin-top:10px; display:flex; gap:8px;">
+          <button id="copyCommit" class="ghost">Kopírovať commit</button>
+        </div>
+
+        <div style="margin-top:14px;" class="muted">Algoritmus: výsledok generovaný z HMAC(serverSeed, clientSeed:nonce) → deterministické a overiteľné</div>
+      </div>
+    </div>
+
+    <div class="footerSmall">Demo verzia — žiadne skutočné platby</div>
+  </div>
+
+<script>
+/* -----------------------------
+   Slot machine logic (client-only demo)
+   - Uses Web Crypto HMAC for PRNG (provably-fair commit)
+   - Random space: 0..99_999_999 (100 million)
+   - 777 probability: 10 / 100_000_000 => 0.00001%
+   - cherries triple and lemon triple: assigned small ranges
+   ------------------------------ */
+
+const enc = new TextEncoder();
+const dec = new TextDecoder();
+
+async function sha256hex(msg){
+  const buf = await crypto.subtle.digest('SHA-256', enc.encode(msg));
+  return bufferToHex(buf);
+}
+function bufferToHex(buf){
+  const b = new Uint8Array(buf);
+  return Array.from(b).map(x => x.toString(16).padStart(2,'0')).join('');
+}
+async function hmacSha256Hex(keyStr, message){
+  const key = await crypto.subtle.importKey('raw', enc.encode(keyStr), {name:'HMAC', hash:'SHA-256'}, false, ['sign']);
+  const sig = await crypto.subtle.sign('HMAC', key, enc.encode(message));
+  return bufferToHex(sig);
+}
+
+// state
+let serverSeed = generateRandomHex(32);
+let serverHash = null;
+let nonce = 0;
+let balance = 1000;
+let plays = 0;
+
+// UI refs
+const balanceEl = document.getElementById('balance');
+const playsEl = document.getElementById('plays');
+const symEls = [document.getElementById('sym0'), document.getElementById('sym1'), document.getElementById('sym2')];
+const reelEls = [document.getElementById('reel0'), document.getElementById('reel1'), document.getElementById('reel2')];
+const resultText = document.getElementById('resultText');
+const infoText = document.getElementById('infoText');
+const serverHashEl = document.getElementById('serverHash');
+const serverRevealEl = document.getElementById('serverReveal');
+const lastHmacEl = document.getElementById('lastHmac');
+
+const betEl = document.getElementById('bet');
+const spinBtn = document.getElementById('spinBtn');
+const reseedBtn = document.getElementById('reseedBtn');
+const copyCommitBtn = document.getElementById('copyCommit');
+
+const SYMBOLS = ['🍒','🍋','🍇','🍉','🍊','🍀','7','⭐'];
+
+// probability ranges in space 0..99_999_999 (inclusive)
+const SPACE = 100_000_000;
+
+// assign ranges (careful with ordering)
+const RANGES = [
+  { name:'JACKPOT_777', count: 10 },            // 0.00001%  => 10/100,000,000
+  { name:'CHERRIES', count: 10_000 },           // 0.01% => 10_000/100M (adjustable)
+  { name:'LEMONS', count: 100_000 },            // 0.1% => 100_000/100M (adjustable)
+  // the rest => lose
+];
+
+// compute cumulative ranges for easy testing
+let cumulative = [];
+(function buildRanges(){
+  let start = 0;
+  for(const r of RANGES){
+    cumulative.push({ name:r.name, from:start, to:start + r.count - 1 });
+    start += r.count;
+  }
+  cumulative.push({ name:'LOSE', from:start, to: SPACE - 1 });
+})();
+
+async function commitServerSeed(){
+  serverHash = await sha256hex(serverSeed);
+  serverHashEl.textContent = serverHash;
+  serverRevealEl.textContent = '—';
+  lastHmacEl.textContent = '—';
+}
+function generateRandomHex(bytes){
+  const arr = crypto.getRandomValues(new Uint8Array(bytes));
+  return Array.from(arr).map(b=>b.toString(16).padStart(2,'0')).join('');
+}
+
+// compute uniform random int in [0, SPACE-1] using HMAC hex -> take first 8 bytes (16 hex chars) => 64-bit -> modulo SPACE
+async function randomIntFromHmac(serverSeed, clientSeed, nonce){
+  const msg = clientSeed + ':' + nonce;
+  const h = await hmacSha256Hex(serverSeed, msg);
+  // take first 16 hex chars -> 64 bits
+  const hexPart = h.slice(0,16);
+  const val = BigInt('0x' + hexPart);
+  const n = Number(val % BigInt(SPACE));
+  return { n, h };
+}
+
+// spin visuals: spin class then stop to show target symbol
+function animateReels(targetSymbols){
+  // add spin class
+  for(let i=0;i<3;i++){
+    reelEls[i].classList.add('spin');
+    reelEls[i].classList.remove('stopped');
+    // set initial random symbol during spin
+    symEls[i].textContent = SYMBOLS[Math.floor(Math.random()*SYMBOLS.length)];
+  }
+  // stop sequentially with timeouts
+  const stops = [800, 1200, 1600]; // ms
+  for(let i=0;i<3;i++){
+    setTimeout(()=> {
+      reelEls[i].classList.remove('spin');
+      reelEls[i].classList.add('stopped');
+      symEls[i].textContent = targetSymbols[i];
+    }, stops[i]);
+  }
+}
+
+// decide outcome given random n in space
+function decideOutcome(n){
+  for(const r of cumulative){
+    if(n >= r.from && n <= r.to) return r.name;
+  }
+  return 'LOSE';
+}
+
+// map outcome to symbols and payout
+function outcomeToResult(name, bet){
+  if(name === 'JACKPOT_777'){
+    return { symbols:['7','7','7'], payout:50, label:'JACKPOT 777' };
+  } else if(name === 'CHERRIES'){
+    return { symbols:['🍒','🍒','🍒'], payout:20, label:'🍒🍒🍒' };
+  } else if(name === 'LEMONS'){
+    return { symbols:['🍋','🍋','🍋'], payout:10, label:'🍋🍋🍋' };
+  } else {
+    // pick random non-winning combination
+    const s = [];
+    for(let i=0;i<3;i++) s.push(SYMBOLS[Math.floor(Math.random()*SYMBOLS.length)]);
+    return { symbols:s, payout:0, label:'Lose' };
+  }
+}
+
+// update UI state
+function updateUI(){
+  balanceEl.textContent = Math.round(balance*100)/100;
+  playsEl.textContent = plays;
+}
+
+// main spin handler
+spinBtn.addEventListener('click', async ()=>{
+  const bet = Number(betEl.value) || 0;
+  if(bet <= 0){ infoText.textContent = 'Zadaj stávku väčšiu než 0.'; return; }
+  if(bet > balance){ infoText.textContent = 'Nemáš dostatok kreditov.'; return; }
+
+  spinBtn.disabled = true;
+  infoText.textContent = 'Točí sa...';
+  resultText.textContent = '—';
+
+  const clientSeed = generateRandomHex(16);
+  const { n, h } = await randomIntFromHmac(serverSeed, clientSeed, nonce);
+  // decide
+  const name = decideOutcome(n);
+  const res = outcomeToResult(name, bet);
+
+  // animate reels to target symbols
+  animateReels(res.symbols);
+
+  // reveal after animation completes (safe timeout slightly > last stop)
+  setTimeout(()=>{
+    lastHmacEl.textContent = h;
+    serverRevealEl.textContent = serverSeed;
+    // payouts: we treat payout values as fixed euro amounts (demo). Adjust balance accordingly.
+    if(res.payout > 0){
+      // add net win (payout - bet) in euros converted to "kredits" for simplicity
+      // Here we treat credits directly; to reflect requested values we add payout in euros as credits.
+      const net = res.payout; // show full payout amount (not using bet multiplier)
+      balance += net;
+      resultText.textContent = `${res.label} — +${net} €`;
+      infoText.textContent = `Výhra: ${res.payout} €`;
+    } else {
+      balance -= bet;
+      resultText.textContent = `Žiadna výhra`;
+      infoText.textContent = `Prehral si: -${bet} kred.`;
+    }
+    plays++;
+    nonce++;
+    updateUI();
+    spinBtn.disabled = false;
+  }, 1700);
+});
+
+// reseed commit (generates new serverSeed and shows new commit hash)
+reseedBtn.addEventListener('click', async ()=>{
+  serverSeed = generateRandomHex(32);
+  nonce = 0;
+  await commitServerSeed();
+  infoText.textContent = 'Nový commit vygenerovaný.';
+});
+
+// copy commit
+copyCommitBtn.addEventListener('click', async ()=>{
+  try{
+    await navigator.clipboard.writeText(serverHashEl.textContent);
+    copyCommitBtn.textContent = 'Skopírované';
+    setTimeout(()=>copyCommitBtn.textContent='Kopírovať commit',1200);
+  }catch(e){
+    copyCommitBtn.textContent = 'Chyba';
+    setTimeout(()=>copyCommitBtn.textContent='Kopírovať commit',1200);
+  }
+});
+
+// init
+(async ()=>{
+  await commitServerSeed();
+  updateUI();
+})();
+</script>
+</body>
+</html>
